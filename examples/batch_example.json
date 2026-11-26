@@ -1,0 +1,56 @@
+{
+  "node_a": {
+    "schema": "dym.v1",
+    "device_id": "dym-a-1b2c3d",
+    "node": "A",
+    "role": "exhaust",
+    "fw": "1.0.0",
+    "readings": [
+      {
+        "seq": 1234,
+        "ts": 1764170000,
+        "ts_valid": true,
+        "uptime_ms": 623456,
+        "co": { "v_pin_mv": 2600, "v_ao": 3.9, "rs_kohm": 2.821, "r0_kohm": 1.45, "ratio": 1.9455, "ppm_est": 36.1, "warming_up": false },
+        "noise": { "rms_mv": 42.1, "p2p_mv": 310, "level_db_rel": 32.5 },
+        "pm": null,
+        "env": null,
+        "alert": null,
+        "sys": { "rssi": -61, "heap": 182000, "outbox": 0 }
+      }
+    ]
+  },
+  "node_b": {
+    "schema": "dym.v1",
+    "device_id": "dym-b-3fa21c",
+    "node": "B",
+    "role": "entrance",
+    "fw": "1.0.0",
+    "readings": [
+      {
+        "seq": 87,
+        "ts": null,
+        "ts_valid": false,
+        "uptime_ms": 5004,
+        "co": { "v_pin_mv": 1450, "v_ao": 2.175, "rs_kohm": 12.989, "r0_kohm": null, "ratio": null, "ppm_est": null, "warming_up": true },
+        "noise": { "rms_mv": 12.4, "p2p_mv": 96, "level_db_rel": 21.9 },
+        "pm": { "pm1": null, "pm25": null, "pm10": null, "ok": false },
+        "env": { "t_c": 6.4, "rh": 81.2, "ok": true },
+        "alert": "yellow",
+        "sys": { "rssi": null, "heap": 190112, "outbox": 0 }
+      },
+      {
+        "seq": 88,
+        "ts": 1764170005,
+        "ts_valid": true,
+        "uptime_ms": 610004,
+        "co": { "v_pin_mv": 1800, "v_ao": 2.7, "rs_kohm": 8.519, "r0_kohm": 1.52, "ratio": 5.6045, "ppm_est": 7.2, "warming_up": false },
+        "noise": { "rms_mv": 12.4, "p2p_mv": 96, "level_db_rel": 21.9 },
+        "pm": { "pm1": 8, "pm25": 14, "pm10": 19, "ok": true },
+        "env": { "t_c": 6.4, "rh": 81.2, "ok": true },
+        "alert": "green",
+        "sys": { "rssi": -58, "heap": 181540, "outbox": 1 }
+      }
+    ]
+  }
+}

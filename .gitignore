@@ -1,0 +1,6 @@
+.pio/
+.vscode/
+include/secrets.h
+*.log
+__pycache__/
+tools/data.jsonl
