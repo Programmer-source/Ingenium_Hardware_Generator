@@ -26,8 +26,17 @@
   #error "NODE_ROLE must be NODE_ROLE_A (1) or NODE_ROLE_B (2)"
 #endif
 
-#define FW_VERSION  "1.0.0"
+#define FW_VERSION  "1.1.0"
 #define SCHEMA_ID   "dym.v1"
+
+// device_id = <prefix><a|b>-<last 3 MAC bytes>. Test/simulator builds use "sim-"
+// (accepted by the backend but hidden from dashboard, exports and ML).
+#ifndef DEVICE_ID_PREFIX
+#define DEVICE_ID_PREFIX "dym-"
+#endif
+#ifndef WOKWI_SIM
+#define WOKWI_SIM 0       // 1: also try the open Wokwi-GUEST network
+#endif
 
 // ───────────── Pins (ADC1 only for analog) ─────────────
 #define PIN_MQ7         34
@@ -93,7 +102,10 @@
 // ───────────── Network ─────────────
 #define BATCH_SIZE              20
 #define BATCH_MAX               50
-#define HTTP_TIMEOUT_MS         10000
+#define HTTP_TIMEOUT_MS         15000        // Vercel cold start can take 1–8 s
+#define UPLOAD_INTERVAL_MS      10000        // flush outbox every 10 s (~2 records/batch)
+#define TLS_INSECURE            0            // 1 = setInsecure() emergency fallback (no cert check)
+#define NTP_WAIT_LOG_MS         30000        // re-log / re-arm NTP while waiting for a valid clock
 #define BACKOFF_MIN_MS          2000
 #define BACKOFF_MAX_MS          60000
 #define AUTH_FAIL_RETRY_MS      600000       // after 401: wait 10 min
@@ -106,5 +118,14 @@
 #define TS_MIN_VALID            1700000000UL
 #define HTTP_PORT               80
 #define ENABLE_MDNS             1            // http://<device_id>.local/
+
+// ───────────── WiFi setup portal (works on any WiFi, no reflashing) ─────────────
+// If no known WiFi connects, the node opens its own WiFi "DYM-Setup-<id>".
+// Join it with a phone -> page http://192.168.4.1/setup -> pick network, enter password.
+#define PORTAL_AP_PASS              "dym12345"   // >= 8 chars, or "" for an open AP
+#define PORTAL_AFTER_DISCONNECT_MS  60000        // open portal after this long offline
+#define PORTAL_RETRY_MS             30000        // STA retry while portal open (skipped while a phone is on it)
+#define PORTAL_FORCED_MS            600000       // SETUP command keeps portal 10 min
+#define WIFI_SAVED_MAX              5            // networks remembered in NVS
 
 static_assert(BATCH_SIZE >= 1 && BATCH_SIZE <= BATCH_MAX, "BATCH_SIZE must be 1..50");

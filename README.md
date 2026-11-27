@@ -1,7 +1,10 @@
 # DYM sensor nodes — ESP32 firmware
 
 One PlatformIO codebase, two nodes. Each node emits one `dym.v1` record every 5 s,
-logs it to LittleFS and uploads batches to the backend (`SERVER_URL`).
+logs it to LittleFS and uploads batches every 10 s straight to the live backend
+**https://dym-kyiv.vercel.app/api/ingest** (HTTPS, certificate-verified). fw 1.1.0.
+
+Ready-to-flash archive: `firmware_bin/DYM_firmware_vercel.zip` (steps inside: `FLASH_STEPS.txt`).
 
 | Node | Role | Sensors |
 |---|---|---|
@@ -32,11 +35,33 @@ logs it to LittleFS and uploads batches to the backend (`SERVER_URL`).
 
 ## Setup
 
-1. `copy include\secrets.example.h include\secrets.h` (already present with placeholders) and set:
-   - `WIFI_LIST` — any number of SSIDs (phone hotspot, home…)
-   - `SERVER_URL` — `https://<project>.vercel.app/api/ingest` (or `http://…` for the mock)
+1. `copy include\secrets.example.h include\secrets.h` (already present) and set the defaults:
+   - `WIFI_LIST` — empty on purpose: Wi-Fi is set on site via the setup portal (works on any network)
+   - `SERVER_URL` — `https://dym-kyiv.vercel.app/api/ingest` (must be https: `http://` gets a 308 that POST can't follow)
    - `DEVICE_KEY` — sent as `X-Device-Key`
+   These are defaults; portal / serial `URL=` `KEY=` override them (NVS), serial `DEFAULTS` restores them.
 2. Tunables (pins, thresholds, intervals, RL, curve A/B, buzzer type…) are in `include/config.h`.
+
+### TLS
+
+`include/ca_certs.h` embeds **GTS Root R1**, **GlobalSign Root CA** (cross-signs GTS R1) and **ISRG Root X1**
+(spare), downloaded from pki.goog / globalsign.com / letsencrypt.org with SHA-256 fingerprints checked.
+Vercel chain: `*.vercel.app → WR1 → GTS Root R1`. The node waits for NTP before the first HTTPS POST
+(certificate dates need a real clock). `TLS_INSECURE 1` in `config.h` = `setInsecure()` emergency fallback.
+TLS mode is printed at boot and shown in `GET /info` (`"tls":"ca-verified"`).
+
+### Builds
+
+| env | use | device_id |
+|---|---|---|
+| `node_a`, `node_b` | real boards | `dym-a-xxxxxx`, `dym-b-xxxxxx` |
+| `wokwi_a`, `wokwi_b` | Wokwi simulator, also joins open `Wokwi-GUEST` | `sim-a-xxxxxx`, `sim-b-xxxxxx` (hidden from dashboard/ML) |
+
+```powershell
+python -m platformio run -e node_a -e node_b -e wokwi_a -e wokwi_b
+```
+
+Prefix via build flag `-DDEVICE_ID_PREFIX=\"sim-\"`.
 
 ### Flash (PlatformIO)
 
@@ -73,6 +98,19 @@ Uses the `no_ota.csv` partition table (2 MB app / ~1.9 MB LittleFS).
 2. Make a folder `dym_node/`, copy `src/*` and `include/*` into it, rename `main.cpp` → `dym_node.ino`.
 3. In `config.h` set `#define NODE_ROLE NODE_ROLE_A` or `NODE_ROLE_B`.
 4. Board *ESP32 Dev Module*, Partition scheme *No OTA (2MB APP/2MB SPIFFS)*.
+
+## WiFi setup portal (any WiFi, no reflashing)
+
+If no known WiFi connects at boot (or the node is offline for 60 s), it opens its own WiFi:
+
+1. On a phone, join **`DYM-Setup-a-xxxxxx`** / **`DYM-Setup-b-xxxxxx`**, password **`dym12345`**.
+2. The setup page opens by itself (otherwise go to **http://192.168.4.1/setup**).
+3. Pick the network, type the password, optionally the server URL / device key → **Save & restart**.
+
+Up to 5 networks are remembered (newest first) together with any in `secrets.h`. Sensing and logging
+continue while the portal is open. The portal closes once WiFi connects. Serial alternatives:
+`WIFI=<ssid>|<password>`, `URL=<url>`, `KEY=<key>`, `SETUP` (open portal for 10 min), `WIFIRESET`, `RESTART`.
+Portal settings (`PORTAL_AP_PASS`, timings) are in `config.h`.
 
 ## Boot / serial (115200)
 
@@ -133,8 +171,14 @@ Record:
 - `alert` (node B) — `green` < 35 ppm ≤ `yellow` ≤ 100 < `red`; `yellow` during warm-up; `null` if ppm unknown.
 - Any missing value is `null` — never a fake number. Samples: `examples/batch_example.json`.
 
-Server replies `{"ok":true,"accepted":n,"duplicates":m}`. Device behaviour: 2xx → records removed from outbox;
-401/403 → logs "bad key", retries after 10 min; anything else / no WiFi → keep, exponential backoff 2 s → 60 s.
+Server replies `{"ok":true,"accepted":n,"duplicates":m}`. Device behaviour (HTTP keep-alive, 15 s timeouts):
+- 2xx → whole batch removed from outbox; next flush in 10 s (immediately while a backlog ≥ 20 remains).
+- 401 / 403 / 503 → logs bad key / key not configured, retries after 10 min.
+- 400 → batch split in halves and resent; a single record still rejected is written to `/log.jsonl` as
+  `{"rejected":true,"error":…,"record":…}` and dropped from the outbox (queue never blocks).
+- anything else / no Wi-Fi → keep, exponential backoff 2 s → 60 s.
+- Serial line per POST: `[up] POST 2 rec → 200 {"ok":true,...} (640 ms, TLS ca-verified)`.
+
 Uploads run in a separate FreeRTOS task, so sensing never waits on the network.
 
 ## Storage
@@ -163,3 +207,19 @@ Quick manual test without hardware (PowerShell, server running):
 ```powershell
 python -c "import json,urllib.request as u;b=json.load(open('examples/batch_example.json'))['node_b'];print(u.urlopen(u.Request('http://127.0.0.1:8000/api/ingest',json.dumps(b).encode(),{'Content-Type':'application/json','X-Device-Key':'change-me'})).read())"
 ```
+
+## Verification without hardware (live backend)
+
+| Check | Command | What it proves |
+|---|---|---|
+| A. Contract | `python tools/send_test.py` | firmware-shaped batches for `sim-a-pctest` / `sim-b-pctest`: 200 accepted, resend → duplicates, wrong key → 401, broken record → 400 + error |
+| B. TLS | `python tools/verify_tls.py` | the PEMs in `ca_certs.h` alone validate `dym-kyiv.vercel.app` (hostname checked); ISRG-only must fail |
+| C. Simulator | Wokwi + `python tools/check_live.py --device sim-a-xxxxxx --watch 10` | the real firmware posts to Vercel |
+
+**Wokwi (browser, free):** wokwi.com → New project → ESP32 → paste `wokwi/node_a/diagram.json` into the
+diagram.json tab → click the code editor, **F1** → *Upload Firmware and Start Simulation…* →
+`firmware_bin/wokwi/dym_wokwi_a_full.bin` (same for node_b). Expected serial log:
+`[wifi] connected to 'Wokwi-GUEST'` → `[ntp] ok …` → `[up] POST 2 rec → 200 {"ok":true,"accepted":2…}`.
+The device id is printed at boot (`=== DYM sim-a-xxxxxx …`). Potentiometers stand in for MQ-7 AO (GPIO34)
+and the mic (GPIO35); PMS5003 isn't simulated → `pm` is `null`, `ok:false`.
+`wokwi/node_*/wokwi.toml` is for the VS Code extension / `wokwi-cli` (needs `WOKWI_CLI_TOKEN`).

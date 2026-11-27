@@ -18,7 +18,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-ID_RE = re.compile(r"^dym-[ab]-[0-9a-f]{6}$")
+ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")   # same rule as the live backend
 ROLES = {"A": "exhaust", "B": "entrance"}
 ALERTS = {"green", "yellow", "red"}
 MAX_BODY = 1 << 20
@@ -72,14 +72,12 @@ def validate(b):
         errs.append("schema must be 'dym.v1'")
     did, node = b.get("device_id"), b.get("node")
     if not isinstance(did, str) or not ID_RE.match(did):
-        errs.append("device_id must match dym-[ab]-xxxxxx")
+        errs.append("device_id must match ^[A-Za-z0-9_.-]{1,64}$")
     if node not in ROLES:
         errs.append("node must be 'A' or 'B'")
     else:
         if b.get("role") != ROLES[node]:
             errs.append(f"role must be '{ROLES[node]}' for node {node}")
-        if isinstance(did, str) and ID_RE.match(did) and did[4] != node.lower():
-            errs.append("device_id letter does not match node")
     if not isinstance(b.get("fw"), str):
         errs.append("fw must be a string")
     rs = b.get("readings")

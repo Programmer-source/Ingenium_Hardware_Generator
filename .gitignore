@@ -4,3 +4,4 @@ include/secrets.h
 *.log
 __pycache__/
 tools/data.jsonl
+firmware_bin/

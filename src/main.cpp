@@ -209,13 +209,42 @@ static void emitRecord(uint32_t now) {
 // ───────────── Serial commands ─────────────
 static void printHelp() {
   Serial.println("Commands: CAL | R0? | R0=<kOhm> | DUMP | CLEAR | STATUS | HELP");
+  Serial.println("WiFi:     WIFI=<ssid>|<password> | URL=<server url> | KEY=<device key> | DEFAULTS | SETUP | WIFIRESET | RESTART");
 }
 
-static void handleCommand(String cmd) {
-  cmd.trim();
+static void handleCommand(String raw) {
+  raw.trim();
+  String cmd = raw;
   cmd.toUpperCase();
   if (cmd.isEmpty()) return;
-  if (cmd == "CAL") {
+  if (cmd.startsWith("WIFI=")) {
+    String v = raw.substring(5);
+    int bar = v.indexOf('|');
+    String ssid = bar < 0 ? v : v.substring(0, bar);
+    String pass = bar < 0 ? String() : v.substring(bar + 1);
+    if (!ssid.length()) { Serial.println("WIFI=<ssid>|<password>"); return; }
+    wifiSaveNetwork(ssid, pass);
+    Serial.println("restarting to connect...");
+    delay(300);
+    ESP.restart();
+  } else if (cmd.startsWith("URL=")) {
+    netSaveServer(raw.substring(4), "");
+    Serial.println("server URL saved (must start with http:// or https://) - RESTART to apply");
+  } else if (cmd.startsWith("KEY=")) {
+    netSaveServer("", raw.substring(4));
+    Serial.println("device key saved - RESTART to apply");
+  } else if (cmd == "DEFAULTS") {
+    netResetServer();
+    Serial.println("restarting...");
+    delay(300);
+    ESP.restart();
+  } else if (cmd == "SETUP") {
+    netRequestPortal();
+  } else if (cmd == "WIFIRESET") {
+    wifiForgetAll();
+  } else if (cmd == "RESTART") {
+    ESP.restart();
+  } else if (cmd == "CAL") {
     calStart(millis());
   } else if (cmd == "R0?") {
     float vao = mqVao(lastMqMv());
@@ -244,7 +273,7 @@ static void serialLoop() {
   while (Serial.available()) {
     char c = (char)Serial.read();
     if (c == '\n' || c == '\r') { if (buf.length()) handleCommand(buf); buf = ""; }
-    else if (buf.length() < 64) buf += c;
+    else if (buf.length() < 200) buf += c;
   }
 }
 
@@ -254,8 +283,8 @@ void setup() {
   delay(300);
 
   uint64_t mac = ESP.getEfuseMac();   // byte0 = lowest 8 bits
-  char id[20];
-  snprintf(id, sizeof id, "dym-%s-%02x%02x%02x", NODE_ROLE == NODE_ROLE_A ? "a" : "b",
+  char id[40];
+  snprintf(id, sizeof id, "%s%s-%02x%02x%02x", DEVICE_ID_PREFIX, NODE_ROLE == NODE_ROLE_A ? "a" : "b",
            (unsigned)((mac >> 24) & 0xFF), (unsigned)((mac >> 32) & 0xFF), (unsigned)((mac >> 40) & 0xFF));
   g_deviceId = id;
 

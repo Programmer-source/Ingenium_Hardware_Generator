@@ -38,7 +38,8 @@ float   lastMqMv();
 struct OutboxCursor { uint32_t gen; size_t next; int n; int skipped; };
 bool   storageBegin();
 void   storageAppendRecord(const String& line);
-int    outboxReadBatch(String& joined, int maxN, OutboxCursor& cur);
+void   storageLogRejected(const String& record, const String& error);
+int    outboxReadBatch(String* lines, int maxN, OutboxCursor& cur);
 void   outboxAck(const OutboxCursor& cur);
 void   storageClear();
 void   storageDump(Stream& out);
@@ -46,8 +47,19 @@ size_t fsUsed();
 size_t fsTotal();
 
 // ── net.cpp ──
-void netBegin();
-bool timeValid();
+extern String        g_serverUrl;     // NVS override or SERVER_URL
+extern String        g_deviceKey;     // NVS override or DEVICE_KEY
+extern volatile bool g_portalActive;
+void   netBegin();
+bool   timeValid();
+void   netRequestPortal();
+void   wifiSaveNetwork(const String& ssid, const String& pass);
+void   wifiForgetAll();
+void   netSaveServer(const String& url, const String& key);   // empty = keep
+void   netResetServer();                                      // forget NVS url/key
+const char* tlsMode();
+String wifiSavedList();
+String portalApName();
 
 // ── web.cpp ──
 void   webBegin();

@@ -88,7 +88,25 @@ bool storageBegin() {
   return true;
 }
 
+// Rejected records (server 400 on a single record) are kept in the log, never resent.
+void storageLogRejected(const String& record, const String& error) {
+  String e = error;
+  e.replace("\\", "/");
+  e.replace("\"", "'");
+  e.replace("\n", " ");
+  Lock l;
+  File lf = LittleFS.open(LOG_PATH, "a");
+  if (!lf) return;
+  lf.print("{\"rejected\":true,\"error\":\"");
+  lf.print(e);
+  lf.print("\",\"record\":");
+  lf.print(record);
+  lf.print("}\n");
+  lf.close();
+}
+
 void storageAppendRecord(const String& line) {
+  Lock l;
   // log (rotated)
   File lf = LittleFS.open(LOG_PATH, "a");
   if (lf && lf.size() >= LOG_MAX_BYTES) {
@@ -101,7 +119,6 @@ void storageAppendRecord(const String& line) {
   else Serial.println("[fs] log append failed");
 
   // outbox
-  Lock l;
   File of = LittleFS.open(OUTBOX_PATH, "a");
   if (!of) { Serial.println("[fs] outbox append failed"); return; }
   of.print(line); of.print('\n');
@@ -120,9 +137,8 @@ void storageAppendRecord(const String& line) {
   }
 }
 
-int outboxReadBatch(String& joined, int maxN, OutboxCursor& cur) {
+int outboxReadBatch(String* lines, int maxN, OutboxCursor& cur) {
   Lock l;
-  joined = "";
   cur = {s_gen, s_sendOfs, 0, 0};
   if (!LittleFS.exists(OUTBOX_PATH)) return 0;
   File f = LittleFS.open(OUTBOX_PATH, "r");
@@ -135,9 +151,7 @@ int outboxReadBatch(String& joined, int maxN, OutboxCursor& cur) {
     line.trim();
     if (line.length() < 2 || line[0] != '{' || line[line.length() - 1] != '}' ||
         line.length() >= OUTBOX_MAX_LINE) { cur.skipped++; continue; }   // corrupt line
-    if (cur.n) joined += ',';
-    joined += line;
-    cur.n++;
+    lines[cur.n++] = line;
   }
   f.close();
   return cur.n;
@@ -166,6 +180,7 @@ void storageClear() {
 void storageDump(Stream& out) {
   const char* files[] = {LOG_OLD_PATH, LOG_PATH};
   uint8_t buf[256];
+  Lock l;
   for (const char* p : files) {
     if (!LittleFS.exists(p)) continue;
     File f = LittleFS.open(p, "r");

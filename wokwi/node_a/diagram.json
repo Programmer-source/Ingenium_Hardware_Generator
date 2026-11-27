@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "author": "DYM",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "mq7", "top": -120, "left": -160, "attrs": { "value": "300" } },
+    { "type": "wokwi-potentiometer", "id": "mic", "top": -120, "left": -40, "attrs": { "value": "380" } },
+    { "type": "wokwi-text", "id": "t1", "top": -150, "left": -170, "attrs": { "text": "MQ-7 AO (GPIO34)   MIC OUT (GPIO35)" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "mq7:VCC", "esp:3V3", "red", [] ],
+    [ "mq7:GND", "esp:GND.1", "black", [] ],
+    [ "mq7:SIG", "esp:34", "green", [] ],
+    [ "mic:VCC", "esp:3V3", "red", [] ],
+    [ "mic:GND", "esp:GND.1", "black", [] ],
+    [ "mic:SIG", "esp:35", "orange", [] ]
+  ],
+  "dependencies": {}
+}

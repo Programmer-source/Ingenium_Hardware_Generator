@@ -1,0 +1,5 @@
+# Wokwi (VS Code extension / wokwi-cli). Build first: python -m platformio run -e wokwi_a
+[wokwi]
+version = 1
+firmware = "../../firmware_bin/wokwi/dym_wokwi_a_full.bin"
+elf = "../../.pio/build/wokwi_a/firmware.elf"
